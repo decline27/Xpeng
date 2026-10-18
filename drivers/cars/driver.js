@@ -436,6 +436,11 @@ class XpengDriver extends Homey.Driver {
       if (!resumed) {
         throw new Error('The car is connected, but Homey could not fetch its data yet. Wait a minute and press Finish again.');
       }
+      // A repair through another client leaves the old copy behind, often on a full client:
+      // remove it so the seat is freed. Non-fatal, same rules as after pairing.
+      if (vin) {
+        await this._autoReapDuplicates(vin, vehicle.id);
+      }
       this.log(`Repair completed for ${device.getName()}: now using vehicle ${vehicle.id}`);
       return { success: true, vehicleId: vehicle.id };
     });

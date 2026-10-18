@@ -220,5 +220,8 @@
   },
   "1.3.9": {
     "en": "More reliable car connection: linking no longer fails when one Enode service is having problems, and is retried automatically. A clear 'Your XPENG is connected' page after login replaces the confusing error page. Simpler pairing screen, cars already in Homey are no longer offered again, and Repair resumes updates right away. An unplugged parked car is woken less often to save the 12V battery, while charging flows stay just as quick when the car is plugged in. Repair now also works when the car was removed from Enode and its old Enode account is full."
+  },
+  "1.3.10": {
+    "en": "More reliable car connection: linking no longer fails when one Enode service is having problems, and is retried automatically. A clear 'Your XPENG is connected' page after login replaces the confusing error page. Simpler pairing screen, cars already in Homey are no longer offered again, and Repair resumes updates right away. An unplugged parked car is woken less often to save the 12V battery, while charging flows stay just as quick when the car is plugged in. Repair and re-connecting now work when your car is on an Enode account that is full: the app moves it to an account with free seats and removes the old copy."
   }
 }

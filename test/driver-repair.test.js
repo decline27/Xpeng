@@ -70,6 +70,17 @@ describe('driver repair', () => {
         expect(device.resumeAfterRepair).toHaveBeenCalled();
     });
 
+    test('repair_complete removes the stale copy the old link left behind', async () => {
+        const driver = makeDriver([relinked]);
+        driver._autoReapDuplicates = jest.fn().mockResolvedValue();
+        const session = makeSession();
+        await driver.onRepair(session, makeDevice());
+
+        await session.handlers.repair_complete();
+
+        expect(driver._autoReapDuplicates).toHaveBeenCalledWith('VIN123', 'new-id');
+    });
+
     test('repair_complete explains when the car is not linked yet', async () => {
         const driver = makeDriver([]);
         const session = makeSession();

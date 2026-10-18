@@ -71,6 +71,17 @@ describe('EnodeAPI.getVehicles', () => {
         expect(vehicles.map((v) => v.id)).toEqual(['new-link']);
     });
 
+    test('prefers the reachable copy when the same user has the car on two accounts', async () => {
+        respondWith({
+            primary: [{ id: 'old-link', userId: 'homey-homey-1', isReachable: false, lastSeen: '2026-10-17T10:00:00Z', information: { vin: 'VIN1' } }],
+            secondary: [{ id: 'new-link', userId: 'homey-homey-1', isReachable: true, information: { vin: 'VIN1' } }],
+        });
+
+        const vehicles = await api.getVehicles();
+
+        expect(vehicles.map((v) => v.id)).toEqual(['new-link']);
+    });
+
     test('only maps this user\'s vehicles to clients, not the whole fleet', async () => {
         respondWith({
             primary: [{ id: 'mine', userId: 'homey-homey-1', information: { vin: 'VIN1' } }],

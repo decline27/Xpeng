@@ -168,11 +168,18 @@ describe('API discovery and pairing', () => {
         expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6']]);
     });
 
-    test('an explicitly selected repair account never rotates into another account', async () => {
-        fetch.mockResolvedValue(failure(403, 'Connections limit reached'));
-        await expect(api.generateVehicleLink('existing', 'client_6')).rejects.toThrow('Connections limit reached');
-        expect(api.getAccessToken).toHaveBeenCalledTimes(1);
-        expect(api.getAccessToken).toHaveBeenCalledWith(null, 'client_6');
+    test('a repair on a full account falls back to an account with room', async () => {
+        // Enode refuses every new link on a full client, even for a user already on it
+        fetch.mockResolvedValueOnce(failure(403, 'Connections limit reached'))
+            .mockResolvedValueOnce(ok({ linkUrl: 'https://link.enode.io/room' }));
+        await expect(api.generateVehicleLink('existing', 'client_6')).resolves.toBe('https://link.enode.io/room');
+        expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6'], [null, 'primary']]);
+    });
+
+    test('a pinned account never rotates on errors other than a full account', async () => {
+        fetch.mockResolvedValue(failure(400, 'Bad request'));
+        await expect(api.generateVehicleLink('existing', 'client_6')).rejects.toThrow('400');
+        expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6']]);
     });
 
     test('propagates authentication failures instead of reporting an empty garage', async () => {
