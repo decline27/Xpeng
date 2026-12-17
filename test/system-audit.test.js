@@ -74,6 +74,7 @@ describe('production account registration', () => {
 describe('API discovery and pairing', () => {
     let api;
     let homey;
+    let readCars;
     beforeEach(() => {
         homey = makeHomey({ authorized_vins: ['KNOWN'] });
         api = new EnodeAPI(homey);
@@ -81,8 +82,56 @@ describe('API discovery and pairing', () => {
         api.clientManager.addClient('client_6', 'Extra', 'e', 'es');
         api.getAccessToken = jest.fn().mockResolvedValue('token');
         api.retryBaseDelayMs = 1;
+        readCars = api._getVehiclesForClient.bind(api);
+        // Linking counts the cars per client first; by default no client has any
+        api._getVehiclesForClient = jest.fn().mockResolvedValue([]);
     });
     afterEach(() => api.destroy());
+
+    const fullClient = () => Array.from({ length: 25 }, (_, i) => ({ id: `v${i}`, userId: `u${i}` }));
+
+    test('new users go straight to a client with a free seat', async () => {
+        api.findClientForUser = jest.fn().mockResolvedValue(null);
+        api._getVehiclesForClient = jest.fn(async id => (id === 'primary' ? fullClient() : []));
+        fetch.mockResolvedValueOnce(ok({ linkUrl: 'https://link.enode.io/room' }));
+        await expect(api.generateVehicleLink('new')).resolves.toBe('https://link.enode.io/room');
+        expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6']]);
+    });
+
+    test('a client that looks full is still tried when the others fail', async () => {
+        api.findClientForUser = jest.fn().mockResolvedValue(null);
+        api._getVehiclesForClient = jest.fn(async id => (id === 'primary' ? fullClient() : []));
+        fetch.mockResolvedValueOnce(failure(403, 'Connections limit reached'))
+            .mockResolvedValueOnce(ok({ linkUrl: 'https://link.enode.io/last' }));
+        await expect(api.generateVehicleLink('new')).resolves.toBe('https://link.enode.io/last');
+        expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6'], [null, 'primary']]);
+    });
+
+    test('a client whose cars cannot be read in time is tried after one with room', async () => {
+        api.seatCheckDeadlineMs = 20;
+        api.findClientForUser = jest.fn().mockResolvedValue(null);
+        api._getVehiclesForClient = jest.fn(id => (
+            id === 'primary' ? new Promise(() => {}) : Promise.resolve([])
+        ));
+        fetch.mockResolvedValueOnce(ok({ linkUrl: 'https://link.enode.io/room' }));
+        await expect(api.generateVehicleLink('new')).resolves.toBe('https://link.enode.io/room');
+        expect(api.getAccessToken.mock.calls).toEqual([[null, 'client_6']]);
+    });
+
+    test('a client that hangs on the link request does not stop the next one', async () => {
+        api.linkStepDeadlineMs = 20;
+        api.findClientForUser = jest.fn().mockResolvedValue(null);
+        fetch.mockImplementationOnce(() => new Promise(() => {}))
+            .mockResolvedValueOnce(ok({ linkUrl: 'https://link.enode.io/next' }));
+        await expect(api.generateVehicleLink('new')).resolves.toBe('https://link.enode.io/next');
+    });
+
+    test('a hanging user lookup fails quickly and never creates a link', async () => {
+        api.linkStepDeadlineMs = 20;
+        fetch.mockImplementation(() => new Promise(() => {}));
+        await expect(api.generateVehicleLink('returning')).rejects.toThrow('timed out');
+        expect(fetch.mock.calls.some(([, options]) => options.method === 'POST')).toBe(false);
+    });
 
     test('discovers a second owned car while keeping previously authorized vehicles', async () => {
         const result = await api._filterVehicles([
@@ -183,6 +232,7 @@ describe('API discovery and pairing', () => {
     });
 
     test('propagates authentication failures instead of reporting an empty garage', async () => {
+        api._getVehiclesForClient = readCars;
         fetch.mockResolvedValue(failure(401, 'Unauthorized'));
         await expect(api.getVehicles()).rejects.toThrow('401');
     });
